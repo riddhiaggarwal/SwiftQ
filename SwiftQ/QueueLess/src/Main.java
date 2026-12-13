@@ -1,12 +1,33 @@
-import java.util.*;
-import model.*;
-import service.*;
-import exceptions.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.PriorityQueue;
+import java.util.Scanner;
+import model.Admin;
+import model.Counter;
+import model.Notification;
+import model.PriorityRequest;
+import model.Service;
+import model.Staff;
+import model.Student;
+import model.Token;
+import service.AuthenticationService;
+import service.ConcurrencyDemo;
+import service.DataStore;
+import service.NotificationService;
+import service.PriorityRequestService;
+import service.ProofUploadService;
+import service.QueueService;
+import exceptions.DuplicateStudentException;
+import exceptions.InvalidLoginException;
+import exceptions.TokenNotFoundException;
 
 public class Main {
     private static final Scanner sc = new Scanner(System.in);
     private static final AuthenticationService auth = new AuthenticationService();
     private static final QueueService queues = new QueueService();
+    private static final PriorityRequestService priorityRequests = new PriorityRequestService();
+    private static final ProofUploadService proofUploads = new ProofUploadService();
+    private static final NotificationService notifications = new NotificationService();
 
     public static void main(String[] args) {
         System.out.println("==============================================");
@@ -15,14 +36,21 @@ public class Main {
         System.out.println("Default admin: admin / admin123");
         System.out.println("Demo staff: S101, S102, S103 / staff123");
         System.out.println("Data is automatically saved in queueless-data.ser");
+
         while (true) {
-            System.out.println("\nMAIN MENU\n1. Student Registration\n2. Student Login\n3. Staff Login\n4. Admin Login\n5. Exit");
+            System.out.println("\nMAIN MENU\n1. Student Registration\n2. Student Login"
+                    + "\n3. Staff Login\n4. Admin Login\n5. Exit");
+
             switch (number("Enter choice: ")) {
                 case 1 -> registerStudent();
                 case 2 -> studentLogin();
                 case 3 -> staffLogin();
                 case 4 -> adminLogin();
-                case 5 -> { DataStore.save(); System.out.println("Data saved. Goodbye!"); return; }
+                case 5 -> {
+                    DataStore.save();
+                    System.out.println("Data saved. Goodbye!");
+                    return;
+                }
                 default -> System.out.println("Invalid choice.");
             }
         }
@@ -31,118 +59,729 @@ public class Main {
     private static int number(String prompt) {
         while (true) {
             System.out.print(prompt);
-            try { return Integer.parseInt(sc.nextLine().trim()); }
-            catch (NumberFormatException e) { System.out.println("Enter a valid number."); }
+            try {
+                return Integer.parseInt(sc.nextLine().trim());
+            } catch (NumberFormatException e) {
+                System.out.println("Enter a valid number.");
+            }
         }
     }
-    private static String ask(String prompt) { System.out.print(prompt); return sc.nextLine().trim(); }
+
+    private static String ask(String prompt) {
+        System.out.print(prompt);
+        return sc.nextLine().trim();
+    }
 
     private static void registerStudent() {
         System.out.println("\n--- STUDENT REGISTRATION ---");
-        String id=ask("Student ID: "), name=ask("Name: "), password=ask("Create password: "), dept=ask("Department: ");
-        if (id.isBlank() || name.isBlank() || password.isBlank() || dept.isBlank()) { System.out.println("All fields are required."); return; }
-        try { auth.registerStudent(new Student(id,name,password,dept)); System.out.println("Registration successful. You can now log in."); }
-        catch (DuplicateStudentException e) { System.out.println("ERROR: "+e.getMessage()); }
+
+        String id = ask("Student ID: ");
+        String name = ask("Name: ");
+        String password = ask("Create password: ");
+        String department = ask("Department: ");
+
+        if (id.isBlank() || name.isBlank() || password.isBlank() || department.isBlank()) {
+            System.out.println("All fields are required.");
+            return;
+        }
+
+        try {
+            Student student = new Student(id, name, password, department);
+            auth.registerStudent(student);
+            System.out.println("Registration successful. You can now log in.");
+        } catch (DuplicateStudentException e) {
+            System.out.println("ERROR: " + e.getMessage());
+        }
     }
+
     private static void studentLogin() {
-        try { studentMenu(auth.studentLogin(ask("Student ID: "),ask("Password: "))); }
-        catch (InvalidLoginException e) { System.out.println("ERROR: "+e.getMessage()); }
+        try {
+            String id = ask("Student ID: ");
+            String password = ask("Password: ");
+            studentMenu(auth.studentLogin(id, password));
+        } catch (InvalidLoginException e) {
+            System.out.println("ERROR: " + e.getMessage());
+        }
     }
+
     private static void staffLogin() {
-        try { staffMenu(auth.staffLogin(ask("Staff ID: "),ask("Password: "))); }
-        catch (InvalidLoginException e) { System.out.println("ERROR: "+e.getMessage()); }
+        try {
+            String id = ask("Staff ID: ");
+            String password = ask("Password: ");
+            staffMenu(auth.staffLogin(id, password));
+        } catch (InvalidLoginException e) {
+            System.out.println("ERROR: " + e.getMessage());
+        }
     }
+
     private static void adminLogin() {
-        try { adminMenu(auth.adminLogin(ask("Admin username: "),ask("Password: "))); }
-        catch (InvalidLoginException e) { System.out.println("ERROR: "+e.getMessage()); }
+        try {
+            String id = ask("Admin username: ");
+            String password = ask("Password: ");
+            adminMenu(auth.adminLogin(id, password));
+        } catch (InvalidLoginException e) {
+            System.out.println("ERROR: " + e.getMessage());
+        }
     }
 
     private static void studentMenu(Student student) {
         while (true) {
-            System.out.println("\n--- STUDENT PORTAL: "+student.getName()+" ---");
-            System.out.println("1. View services\n2. Generate token\n3. Check token position / waiting time\n4. Cancel waiting token\n5. View token history\n6. View counters\n7. Logout");
+            System.out.println("\n--- STUDENT PORTAL: " + student.getName() + " ---");
+            System.out.println("1. View services\n2. Generate normal token"
+                    + "\n3. Check token position / waiting time\n4. Cancel waiting token"
+                    + "\n5. View token history\n6. Rejoin a skipped token\n7. View counters"
+                    + "\n8. Request priority for a token\n9. Live queue status board"
+                    + "\n10. Notifications (" + notifications.getUnreadCount(student.getId())
+                    + " unread)\n11. Logout");
+
             switch (number("Enter choice: ")) {
                 case 1 -> showServices();
-                case 2 -> {
-                    showServices(); int sid=number("Select service ID: ");
-                    if (DataStore.findService(sid)==null) { System.out.println("Invalid service."); break; }
-                    boolean priority=ask("Priority appointment? (y/n): ").equalsIgnoreCase("y");
-                    Token token=queues.generateToken(student.getId(),sid,priority);
-                    if (token==null) System.out.println("Could not generate token. You may already have an active token for this service.");
-                    else { System.out.println("Token generated successfully:"); showToken(token); System.out.println("Queue position: "+queues.getPosition(token.getTokenId())); System.out.println("Estimated wait: "+queues.getWaitingTime(token.getTokenId())+" minutes"); }
+                case 2 -> generateStudentToken(student);
+                case 3 -> checkStudentToken(student);
+                case 4 -> cancelStudentToken(student);
+                case 5 -> showTokenHistory(student);
+                case 6 -> rejoinSkippedToken(student);
+                case 7 -> showCounters();
+                case 8 -> requestPriority(student);
+                case 9 -> liveQueueBoard();
+                case 10 -> showNotifications(student.getId());
+                case 11 -> {
+                    return;
                 }
-                case 3 -> {
-                    try { Token t=queues.findToken(number("Token ID: ")); if(!t.getStudentId().equalsIgnoreCase(student.getId())) { System.out.println("That token does not belong to your account."); break; }
-                        showToken(t); if(t.getStatus().equals("Waiting")) System.out.println("Position: "+queues.getPosition(t.getTokenId())+" | Estimated wait: "+queues.getWaitingTime(t.getTokenId())+" minutes");
-                    } catch(TokenNotFoundException e) { System.out.println(e.getMessage()); }
-                }
-                case 4 -> {
-                    try { int id=number("Token ID to cancel: "); Token t=queues.findToken(id); if(!t.getStudentId().equalsIgnoreCase(student.getId())) { System.out.println("You can cancel only your own token."); break; } queues.cancelToken(id); System.out.println("Token cancelled."); }
-                    catch(Exception e) { System.out.println("ERROR: "+e.getMessage()); }
-                }
-                case 5 -> { List<Token> history=queues.getStudentTokens(student.getId()); if(history.isEmpty())System.out.println("No token history."); for(Token t:history)showToken(t); }
-                case 6 -> showCounters();
-                case 7 -> { return; }
                 default -> System.out.println("Invalid choice.");
             }
         }
+    }
+
+    private static void generateStudentToken(Student student) {
+        showServices();
+        int serviceId = number("Select service ID: ");
+
+        if (DataStore.findService(serviceId) == null) {
+            System.out.println("Invalid service.");
+            return;
+        }
+
+        Token token = queues.generateToken(student.getId(), serviceId);
+        if (token == null) {
+            System.out.println("Could not generate token. You may already have an active token for this service.");
+            return;
+        }
+
+        System.out.println("Token generated successfully:");
+        showToken(token);
+        System.out.println("Queue position: " + queues.getPosition(token.getTokenId()));
+        System.out.println("Estimated wait: " + queues.getWaitingTime(token.getTokenId()) + " minutes");
+    }
+
+    private static void checkStudentToken(Student student) {
+        try {
+            int tokenId = number("Token ID: ");
+            Token token = queues.findToken(tokenId);
+
+            if (!token.getStudentId().equalsIgnoreCase(student.getId())) {
+                System.out.println("That token does not belong to your account.");
+                return;
+            }
+
+            showToken(token);
+            if (token.getStatus().equals("Waiting")) {
+                System.out.println("Position: " + queues.getPosition(token.getTokenId())
+                        + " | Estimated wait: " + queues.getWaitingTime(token.getTokenId()) + " minutes");
+            }
+        } catch (TokenNotFoundException e) {
+            System.out.println(e.getMessage());
+        }
+    }
+
+    private static void cancelStudentToken(Student student) {
+        try {
+            int tokenId = number("Token ID to cancel: ");
+            Token token = queues.findToken(tokenId);
+
+            if (!token.getStudentId().equalsIgnoreCase(student.getId())) {
+                System.out.println("You can cancel only your own token.");
+                return;
+            }
+
+            queues.cancelToken(tokenId);
+            System.out.println("Token cancelled.");
+        } catch (TokenNotFoundException | IllegalStateException e) {
+            System.out.println("ERROR: " + e.getMessage());
+        }
+    }
+
+    private static void showTokenHistory(Student student) {
+        List<Token> history = queues.getStudentTokens(student.getId());
+
+        if (history.isEmpty()) {
+            System.out.println("No token history.");
+            return;
+        }
+
+        for (Token token : history) {
+            showToken(token);
+        }
+    }
+
+    private static void rejoinSkippedToken(Student student) {
+        List<Token> skippedTokens = new ArrayList<>();
+        System.out.println("\nYour skipped tokens eligible to rejoin:");
+
+        for (Token token : queues.getStudentTokens(student.getId())) {
+            if (token.getStatus().equals("Skipped") && token.getRejoinCount() == 0) {
+                skippedTokens.add(token);
+                showToken(token);
+            }
+        }
+
+        if (skippedTokens.isEmpty()) {
+            System.out.println("You have no skipped tokens eligible to rejoin. Each token can rejoin once.");
+            return;
+        }
+
+        int tokenId = number("Enter token ID to rejoin: ");
+        boolean eligible = false;
+
+        for (Token token : skippedTokens) {
+            if (token.getTokenId() == tokenId) {
+                eligible = true;
+                break;
+            }
+        }
+
+        if (!eligible) {
+            System.out.println("That token is not eligible to rejoin.");
+            return;
+        }
+
+        if (queues.rejoinSkippedToken(tokenId, student.getId())) {
+            Token token = DataStore.tokenMap.get(tokenId);
+            String queueType = token.isPriority() ? "approved priority" : "normal";
+
+            System.out.println("Token rejoined successfully at the end of its " + queueType + " queue.");
+            System.out.println("New queue position: " + queues.getPosition(tokenId));
+        } else {
+            System.out.println("Could not rejoin this token. It may already have been rejoined.");
+        }
+    }
+
+    private static void requestPriority(Student student) {
+        List<Token> eligibleTokens = new ArrayList<>();
+        System.out.println("\nYour waiting tokens:");
+
+        for (Token token : DataStore.tokenHistory) {
+            boolean belongsToStudent = token.getStudentId().equalsIgnoreCase(student.getId());
+            boolean waiting = token.getStatus().equals("Waiting");
+
+            if (belongsToStudent && waiting && !token.isPriority()
+                    && !hasPendingRequest(token.getTokenId())) {
+                eligibleTokens.add(token);
+                showToken(token);
+            }
+        }
+
+        if (eligibleTokens.isEmpty()) {
+            System.out.println("You have no eligible waiting token for a new priority request.");
+            return;
+        }
+
+        int tokenId = number("Enter the token ID for the request: ");
+        Token selectedToken = null;
+
+        for (Token token : eligibleTokens) {
+            if (token.getTokenId() == tokenId) {
+                selectedToken = token;
+                break;
+            }
+        }
+
+        if (selectedToken == null) {
+            System.out.println("That token is not eligible.");
+            return;
+        }
+
+        System.out.println("Select an image file when the file picker opens. JPG/JPEG/PNG, maximum 5 MB.");
+        String proofPath = proofUploads.chooseAndSaveProof();
+
+        if (proofPath == null) {
+            return;
+        }
+
+        PriorityRequest request = priorityRequests.submitRequest(
+                selectedToken, student.getId(), proofPath);
+
+        if (request == null) {
+            System.out.println("Could not submit request. Check that the token is still waiting and has no pending request.");
+        } else {
+            System.out.println("Priority request #" + request.getRequestId()
+                    + " submitted. Staff must review it before your queue priority changes.");
+        }
+    }
+
+    private static boolean hasPendingRequest(int tokenId) {
+        for (PriorityRequest request : DataStore.priorityRequests) {
+            if (request.getTokenId() == tokenId && request.getStatus().equals("Pending")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void staffMenu(Staff staff) {
         while (true) {
-            Counter counter=DataStore.findCounter(staff.getCounterId());
-            System.out.println("\n--- STAFF PORTAL: "+staff.getName()+" ---");
-            System.out.println("Assigned Counter: "+staff.getCounterId());
-            System.out.println("1. View assigned queue\n2. Call next token\n3. Start serving called token\n4. Complete serving token\n5. Skip called token (student absent)\n6. Logout");
-            int choice=number("Enter choice: "); if(choice==6)return;
-            if(counter==null || !counter.isActive()) { System.out.println("Assigned counter unavailable."); continue; }
-            switch(choice) {
+            Counter counter = DataStore.findCounter(staff.getCounterId());
+
+            System.out.println("\n--- STAFF PORTAL: " + staff.getName() + " ---");
+            System.out.println("Assigned Counter: " + staff.getCounterId());
+            System.out.println("1. View assigned queue\n2. Call next token"
+                    + "\n3. Start serving called token\n4. Complete serving token"
+                    + "\n5. Skip called token (student absent)\n6. Review priority requests"
+                    + "\n7. Live queue status board\n8. Logout");
+
+            int choice = number("Enter choice: ");
+            if (choice == 8) {
+                return;
+            }
+
+            if (choice == 6) {
+                if (counter == null) {
+                    System.out.println("Assigned counter unavailable.");
+                } else {
+                    reviewPriorityRequests(staff, counter.getServiceId());
+                }
+                continue;
+            }
+
+            if (choice == 7) {
+                liveQueueBoard();
+                continue;
+            }
+
+            if (counter == null || !counter.isActive()) {
+                System.out.println("Assigned counter unavailable.");
+                continue;
+            }
+
+            switch (choice) {
                 case 1 -> showQueue(counter.getServiceId());
-                case 2 -> { Token t=queues.callNextToken(counter.getServiceId()); if(t==null)System.out.println("No waiting token, or another token is already being served."); else {System.out.println("Now calling:");showToken(t);} }
-                case 3 -> { Token t=findLatest(counter.getServiceId(),"Called"); if(t!=null&&queues.startServing(t))System.out.println("Token "+t.getTokenId()+" is now being served."); else System.out.println("No called token found."); }
-                case 4 -> { Token t=findLatest(counter.getServiceId(),"Serving"); if(t!=null&&queues.completeToken(t))System.out.println("Token "+t.getTokenId()+" completed."); else System.out.println("No token is being served."); }
-                case 5 -> { Token t=findLatest(counter.getServiceId(),"Called"); if(t!=null&&queues.skipToken(t))System.out.println("Token skipped."); else System.out.println("No called token to skip."); }
+                case 2 -> callNextToken(counter.getServiceId());
+                case 3 -> startLatestToken(counter.getServiceId());
+                case 4 -> completeLatestToken(counter.getServiceId());
+                case 5 -> skipLatestToken(counter.getServiceId());
                 default -> System.out.println("Invalid choice.");
             }
         }
     }
-    private static Token findLatest(int serviceId,String status) {
-        for(int i=DataStore.tokenHistory.size()-1;i>=0;i--){Token t=DataStore.tokenHistory.get(i);if(t.getServiceId()==serviceId&&t.getStatus().equals(status))return t;} return null;
+
+    private static void callNextToken(int serviceId) {
+        Token token = queues.callNextToken(serviceId);
+
+        if (token == null) {
+            System.out.println("No token can be called right now. Check for pending priority requests or an active token.");
+        } else {
+            System.out.println("Now calling:");
+            showToken(token);
+        }
     }
 
-    private static void adminMenu(Admin admin) {
-        while(true) {
-            System.out.println("\n--- ADMIN PORTAL ---");
-            System.out.println("1. View services\n2. Add service\n3. Update service\n4. View counters\n5. Activate/deactivate counter\n6. View students\n7. View all tokens\n8. Queue statistics\n9. Add staff account\n10. View staff accounts\n11. Run simple multithreading demo\n12. Change admin password\n13. Logout");
-            switch(number("Enter choice: ")) {
-                case 1 -> showServices(); case 2 -> addService(); case 3 -> updateService(); case 4 -> showCounters(); case 5 -> toggleCounter();
-                case 6 -> {if(DataStore.students.isEmpty())System.out.println("No students registered.");for(Student s:DataStore.students)s.displayDetails();}
-                case 7 -> {if(DataStore.tokenHistory.isEmpty())System.out.println("No tokens yet.");for(Token t:DataStore.tokenHistory)showToken(t);}
-                case 8 -> showStatistics(); case 9 -> addStaff(); case 10 -> {if(DataStore.staffMembers.isEmpty())System.out.println("No staff accounts.");for(Staff s:DataStore.staffMembers)s.displayDetails();}
-                case 11 -> ConcurrencyDemo.run();
-                case 12 -> {String p=ask("New admin password (minimum 4 characters): ");if(p.length()<4)System.out.println("Password too short.");else{admin.setPassword(p);DataStore.save();System.out.println("Admin password changed.");}}
-                case 13 -> {return;} default -> System.out.println("Invalid choice.");
+    private static void startLatestToken(int serviceId) {
+        Token token = findLatest(serviceId, "Called");
+
+        if (token != null && queues.startServing(token)) {
+            System.out.println("Token " + token.getTokenId() + " is now being served.");
+        } else {
+            System.out.println("No called token found.");
+        }
+    }
+
+    private static void completeLatestToken(int serviceId) {
+        Token token = findLatest(serviceId, "Serving");
+
+        if (token != null && queues.completeToken(token)) {
+            System.out.println("Token " + token.getTokenId() + " completed.");
+        } else {
+            System.out.println("No token is being served.");
+        }
+    }
+
+    private static void skipLatestToken(int serviceId) {
+        Token token = findLatest(serviceId, "Called");
+
+        if (token != null && queues.skipToken(token)) {
+            System.out.println("Token skipped.");
+        } else {
+            System.out.println("No called token to skip.");
+        }
+    }
+
+    private static void reviewPriorityRequests(Staff staff, int serviceId) {
+        List<PriorityRequest> pendingRequests = priorityRequests.getPendingForService(serviceId);
+
+        if (pendingRequests.isEmpty()) {
+            System.out.println("No pending priority requests for your assigned service.");
+            return;
+        }
+
+        System.out.println("\nPENDING PRIORITY REQUESTS");
+        for (PriorityRequest request : pendingRequests) {
+            System.out.println("Request #" + request.getRequestId()
+                    + " | Token T" + request.getTokenId()
+                    + " | Student: " + request.getStudentId()
+                    + " | Submitted: " + request.getSubmittedAt());
+        }
+
+        int requestId = number("Enter request ID to review (0 to go back): ");
+        if (requestId == 0) {
+            return;
+        }
+
+        PriorityRequest selectedRequest = null;
+        for (PriorityRequest request : pendingRequests) {
+            if (request.getRequestId() == requestId) {
+                selectedRequest = request;
+                break;
+            }
+        }
+
+        if (selectedRequest == null) {
+            System.out.println("Invalid request ID.");
+            return;
+        }
+
+        proofUploads.openProof(selectedRequest.getProofImagePath());
+        ask("Inspect the proof image, then press Enter here to continue...");
+
+        String decision = ask("After reviewing the proof, approve this request? (y/n): ");
+        boolean approve = decision.equalsIgnoreCase("y");
+
+        if (priorityRequests.review(requestId, approve, staff.getId())) {
+            if (approve) {
+                System.out.println("Request approved. Token moved to the priority position.");
+            } else {
+                System.out.println("Request rejected. Token remains in the normal queue.");
+            }
+        } else {
+            System.out.println("Request could not be reviewed. The token may no longer be waiting.");
+        }
+    }
+
+    private static void liveQueueBoard() {
+        while (true) {
+            System.out.println("\n================ LIVE CAMPUS QUEUE BOARD ================");
+
+            for (Service service : DataStore.services) {
+                List<Token> waitingTokens = queues.getQueueSnapshot(service.getServiceId());
+                Token activeToken = findActiveToken(service.getServiceId());
+
+                System.out.println("\n" + service.getServiceName() + " | Waiting: " + waitingTokens.size());
+                String activeText = activeToken == null
+                        ? "None"
+                        : "T" + activeToken.getTokenId() + " (" + activeToken.getStatus() + ")";
+                System.out.println("Currently serving/called: " + activeText);
+
+                if (waitingTokens.isEmpty()) {
+                    System.out.println("Next: None");
+                } else {
+                    Token nextToken = waitingTokens.get(0);
+                    String tokenType = nextToken.isPriority() ? "Priority" : "Normal";
+
+                    System.out.println("Next: T" + nextToken.getTokenId() + " (" + tokenType + ")");
+                    System.out.println("Estimated wait for next: "
+                            + service.getAverageServiceTime() + " minute(s)");
+                }
+            }
+
+            System.out.println("\nPress Enter to refresh the board, or type q to return.");
+            if (ask("> ").equalsIgnoreCase("q")) {
+                return;
             }
         }
     }
+
+    private static Token findActiveToken(int serviceId) {
+        Token activeToken = null;
+
+        for (Token token : DataStore.tokenHistory) {
+            boolean sameService = token.getServiceId() == serviceId;
+            boolean active = token.getStatus().equals("Called")
+                    || token.getStatus().equals("Serving");
+
+            if (sameService && active) {
+                activeToken = token;
+            }
+        }
+
+        return activeToken;
+    }
+
+    private static void showNotifications(String userId) {
+        List<Notification> userNotifications = notifications.getNotifications(userId);
+
+        if (userNotifications.isEmpty()) {
+            System.out.println("No notifications yet.");
+            return;
+        }
+
+        System.out.println("\n--- YOUR NOTIFICATIONS ---");
+        for (Notification notification : userNotifications) {
+            String label = notification.isRead() ? "[READ] " : "[NEW] ";
+            System.out.println(label + notification.getCreatedAt() + " | " + notification.getMessage());
+        }
+
+        notifications.markAllRead(userId);
+    }
+
+    private static Token findLatest(int serviceId, String status) {
+        for (int i = DataStore.tokenHistory.size() - 1; i >= 0; i--) {
+            Token token = DataStore.tokenHistory.get(i);
+            if (token.getServiceId() == serviceId && token.getStatus().equals(status)) {
+                return token;
+            }
+        }
+        return null;
+    }
+
+    private static void adminMenu(Admin admin) {
+        while (true) {
+            System.out.println("\n--- ADMIN PORTAL ---");
+            System.out.println("1. View services\n2. Add service\n3. Update service"
+                    + "\n4. View counters\n5. Activate/deactivate counter"
+                    + "\n6. View students\n7. View all tokens\n8. Queue statistics"
+                    + "\n9. Add staff account\n10. View staff accounts"
+                    + "\n11. Run simple multithreading demo\n12. Change admin password\n13. Logout");
+
+            switch (number("Enter choice: ")) {
+                case 1 -> showServices();
+                case 2 -> addService();
+                case 3 -> updateService();
+                case 4 -> showCounters();
+                case 5 -> toggleCounter();
+                case 6 -> showStudents();
+                case 7 -> showAllTokens();
+                case 8 -> showStatistics();
+                case 9 -> addStaff();
+                case 10 -> showStaffAccounts();
+                case 11 -> ConcurrencyDemo.run();
+                case 12 -> changeAdminPassword(admin);
+                case 13 -> {
+                    return;
+                }
+                default -> System.out.println("Invalid choice.");
+            }
+        }
+    }
+
+    private static void showStudents() {
+        if (DataStore.students.isEmpty()) {
+            System.out.println("No students registered.");
+            return;
+        }
+
+        for (Student student : DataStore.students) {
+            student.displayDetails();
+        }
+    }
+
+    private static void showAllTokens() {
+        if (DataStore.tokenHistory.isEmpty()) {
+            System.out.println("No tokens yet.");
+            return;
+        }
+
+        for (Token token : DataStore.tokenHistory) {
+            showToken(token);
+        }
+    }
+
+    private static void showStaffAccounts() {
+        if (DataStore.staffMembers.isEmpty()) {
+            System.out.println("No staff accounts.");
+            return;
+        }
+
+        for (Staff staff : DataStore.staffMembers) {
+            staff.displayDetails();
+        }
+    }
+
+    private static void changeAdminPassword(Admin admin) {
+        String password = ask("New admin password (minimum 4 characters): ");
+
+        if (password.length() < 4) {
+            System.out.println("Password too short.");
+            return;
+        }
+
+        admin.setPassword(password);
+        DataStore.save();
+        System.out.println("Admin password changed.");
+    }
+
     private static void addStaff() {
-        String name=ask("Staff name: "), password=ask("Temporary password: "); showServices(); int serviceId=number("Service ID for new counter: ");
-        if(name.isBlank()||password.length()<4||DataStore.findService(serviceId)==null){System.out.println("Enter valid details and an existing service ID.");return;}
-        int max=100; for(Staff s:DataStore.staffMembers){try{max=Math.max(max,Integer.parseInt(s.getId().substring(1)));}catch(Exception ignored){}}
-        int counterId=0;for(Counter c:DataStore.counters)counterId=Math.max(counterId,c.getCounterId());counterId++;
-        String staffId="S"+(max+1);DataStore.staffMembers.add(new Staff(staffId,name,password,counterId));DataStore.counters.add(new Counter(counterId,"Counter "+counterId,serviceId,staffId));DataStore.save();
-        System.out.println("\nSTAFF ACCOUNT CREATED\nName: "+name+"\nStaff ID: "+staffId+"\nTemporary password: "+password+"\nAssigned counter: "+counterId);
+        String name = ask("Staff name: ");
+        String password = ask("Temporary password: ");
+        showServices();
+        int serviceId = number("Service ID for new counter: ");
+
+        if (name.isBlank() || password.length() < 4 || DataStore.findService(serviceId) == null) {
+            System.out.println("Enter valid details and an existing service ID.");
+            return;
+        }
+
+        int highestStaffNumber = 100;
+        for (Staff staff : DataStore.staffMembers) {
+            try {
+                int staffNumber = Integer.parseInt(staff.getId().substring(1));
+                highestStaffNumber = Math.max(highestStaffNumber, staffNumber);
+            } catch (NumberFormatException e) {
+                // Ignore IDs that do not follow the S-number format.
+            }
+        }
+
+        int counterId = 0;
+        for (Counter counter : DataStore.counters) {
+            counterId = Math.max(counterId, counter.getCounterId());
+        }
+        counterId++;
+
+        String staffId = "S" + (highestStaffNumber + 1);
+        DataStore.staffMembers.add(new Staff(staffId, name, password, counterId));
+        DataStore.counters.add(new Counter(counterId, "Counter " + counterId, serviceId, staffId));
+        DataStore.save();
+
+        System.out.println("\nSTAFF ACCOUNT CREATED\nName: " + name
+                + "\nStaff ID: " + staffId
+                + "\nTemporary password: " + password
+                + "\nAssigned counter: " + counterId);
     }
+
     private static void addService() {
-        int id=number("New service ID: ");String name=ask("Service name: ");int mins=number("Average service time (minutes): ");
-        if(id<=0||DataStore.findService(id)!=null||name.isBlank()||mins<=0){System.out.println("Invalid or duplicate service details.");return;}
-        DataStore.services.add(new Service(id,name,mins));DataStore.serviceQueues.put(id,new PriorityQueue<>(DataStore.TOKEN_ORDER));DataStore.save();System.out.println("Service added.");
+        int id = number("New service ID: ");
+        String name = ask("Service name: ");
+        int minutes = number("Average service time (minutes): ");
+
+        if (id <= 0 || DataStore.findService(id) != null || name.isBlank() || minutes <= 0) {
+            System.out.println("Invalid or duplicate service details.");
+            return;
+        }
+
+        DataStore.services.add(new Service(id, name, minutes));
+        DataStore.serviceQueues.put(id, new PriorityQueue<>(DataStore.TOKEN_ORDER));
+        DataStore.save();
+        System.out.println("Service added.");
     }
-    private static void updateService(){int id=number("Service ID: ");Service s=DataStore.findService(id);if(s==null){System.out.println("Service not found.");return;}String n=ask("New service name: ");int m=number("New average time: ");if(n.isBlank()||m<=0){System.out.println("Invalid values.");return;}s.setServiceName(n);s.setAverageServiceTime(m);DataStore.save();System.out.println("Service updated.");}
-    private static void toggleCounter(){showCounters();Counter c=DataStore.findCounter(number("Counter ID: "));if(c==null){System.out.println("Counter not found.");return;}c.setActive(!c.isActive());DataStore.save();System.out.println("Counter is now "+(c.isActive()?"active":"inactive"));}
-    private static void showStatistics(){System.out.printf("%-28s %-8s %-10s %-10s %-8s%n","Service","Waiting","Completed","Cancelled","Skipped");for(Service s:DataStore.services){int w=0,d=0,c=0,k=0;for(Token t:DataStore.tokenHistory)if(t.getServiceId()==s.getServiceId())switch(t.getStatus()){case "Waiting"->w++;case "Completed"->d++;case "Cancelled"->c++;case "Skipped"->k++;}System.out.printf("%-28s %-8d %-10d %-10d %-8d%n",s.getServiceName(),w,d,c,k);}}
-    private static void showServices(){System.out.println("\nSERVICE ID  SERVICE                         AVG. TIME");for(Service s:DataStore.services)s.displayService();}
-    private static void showCounters(){System.out.println("\nCOUNTER DETAILS");for(Counter c:DataStore.counters)c.displayCounter();}
-    private static void showQueue(int serviceId){List<Token> q=queues.getQueueSnapshot(serviceId);System.out.println("\nTOKEN ID STUDENT      TYPE      STATUS       ARRIVAL");int p=1;for(Token t:q){System.out.print("Position "+p+++": ");t.displayToken();}if(q.isEmpty())System.out.println("Queue is empty.");}
-    private static void showToken(Token t){Service s=DataStore.findService(t.getServiceId());System.out.println("Token ID: T"+t.getTokenId()+" | Student: "+t.getStudentId()+" | Service: "+(s==null?t.getServiceId():s.getServiceName())+" | Type: "+(t.isPriority()?"Priority":"Normal")+" | Status: "+t.getStatus()+" | Time: "+t.getArrivalTime());}
+
+    private static void updateService() {
+        int id = number("Service ID: ");
+        Service service = DataStore.findService(id);
+
+        if (service == null) {
+            System.out.println("Service not found.");
+            return;
+        }
+
+        String name = ask("New service name: ");
+        int minutes = number("New average time: ");
+
+        if (name.isBlank() || minutes <= 0) {
+            System.out.println("Invalid values.");
+            return;
+        }
+
+        service.setServiceName(name);
+        service.setAverageServiceTime(minutes);
+        DataStore.save();
+        System.out.println("Service updated.");
+    }
+
+    private static void toggleCounter() {
+        showCounters();
+        int counterId = number("Counter ID: ");
+        Counter counter = DataStore.findCounter(counterId);
+
+        if (counter == null) {
+            System.out.println("Counter not found.");
+            return;
+        }
+
+        counter.setActive(!counter.isActive());
+        DataStore.save();
+        System.out.println("Counter is now " + (counter.isActive() ? "active" : "inactive"));
+    }
+
+    private static void showStatistics() {
+        System.out.printf("%-28s %-8s %-10s %-10s %-8s%n",
+                "Service", "Waiting", "Completed", "Cancelled", "Skipped");
+
+        for (Service service : DataStore.services) {
+            int waiting = 0;
+            int completed = 0;
+            int cancelled = 0;
+            int skipped = 0;
+
+            for (Token token : DataStore.tokenHistory) {
+                if (token.getServiceId() != service.getServiceId()) {
+                    continue;
+                }
+
+                switch (token.getStatus()) {
+                    case "Waiting" -> waiting++;
+                    case "Completed" -> completed++;
+                    case "Cancelled" -> cancelled++;
+                    case "Skipped" -> skipped++;
+                    default -> {
+                    }
+                }
+            }
+
+            System.out.printf("%-28s %-8d %-10d %-10d %-8d%n",
+                    service.getServiceName(), waiting, completed, cancelled, skipped);
+        }
+    }
+
+    private static void showServices() {
+        System.out.println("\nSERVICE ID  SERVICE                         AVG. TIME");
+        for (Service service : DataStore.services) {
+            service.displayService();
+        }
+    }
+
+    private static void showCounters() {
+        System.out.println("\nCOUNTER DETAILS");
+        for (Counter counter : DataStore.counters) {
+            counter.displayCounter();
+        }
+    }
+
+    private static void showQueue(int serviceId) {
+        List<Token> queue = queues.getQueueSnapshot(serviceId);
+        System.out.println("\nTOKEN ID STUDENT      TYPE      STATUS       ARRIVAL");
+
+        int position = 1;
+        for (Token token : queue) {
+            System.out.print("Position " + position + ": ");
+            token.displayToken();
+            position++;
+        }
+
+        if (queue.isEmpty()) {
+            System.out.println("Queue is empty.");
+        }
+    }
+
+    private static void showToken(Token token) {
+        Service service = DataStore.findService(token.getServiceId());
+        String serviceName = service == null
+                ? String.valueOf(token.getServiceId())
+                : service.getServiceName();
+        String tokenType = token.isPriority() ? "Priority" : "Normal";
+
+        System.out.println("Token ID: T" + token.getTokenId()
+                + " | Student: " + token.getStudentId()
+                + " | Service: " + serviceName
+                + " | Type: " + tokenType
+                + " | Status: " + token.getStatus()
+                + " | Time: " + token.getArrivalTime());
+    }
 }

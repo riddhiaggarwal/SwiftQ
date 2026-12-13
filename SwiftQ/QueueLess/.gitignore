@@ -1,0 +1,9 @@
+# Java compiled output
+out/
+*.class
+
+# Runtime data (keep local user records out of version control)
+queueless-data.ser
+
+# Uploaded proof images (keep local uploaded documents out of version control)
+uploads/
