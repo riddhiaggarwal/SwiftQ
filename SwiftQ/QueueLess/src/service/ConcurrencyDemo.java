@@ -88,7 +88,7 @@ public class ConcurrencyDemo {
         // A daemon thread runs in the background and does not keep the app alive.
         Thread daemonMonitor = new Thread(
                 () -> System.out.println("Daemon monitor: background check started."),
-                "QueueLess-Daemon-Monitor");
+                "SwiftQ-Daemon-Monitor");
         daemonMonitor.setDaemon(true);
         daemonMonitor.start();
         System.out.println("Daemon thread? " + daemonMonitor.isDaemon());
@@ -119,7 +119,7 @@ public class ConcurrencyDemo {
         // Run one delayed task and then shut down the scheduler.
         ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
         scheduler.schedule(
-                () -> System.out.println("Scheduled task: QueueLess demo report generated."),
+                () -> System.out.println("Scheduled task: SwiftQ demo report generated."),
                 1,
                 TimeUnit.SECONDS);
         scheduler.shutdown();

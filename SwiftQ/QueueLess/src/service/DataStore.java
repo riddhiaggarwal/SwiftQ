@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.PriorityQueue;
 import model.Admin;
 import model.Counter;
+import model.Feedback;
 import model.Notification;
 import model.PriorityRequest;
 import model.Service;
@@ -23,6 +24,7 @@ public class DataStore {
     public static final ArrayList<Token> tokenHistory = new ArrayList<>();
     public static final ArrayList<PriorityRequest> priorityRequests = new ArrayList<>();
     public static final ArrayList<Notification> notifications = new ArrayList<>();
+    public static final ArrayList<Feedback> feedbacks = new ArrayList<>();
 
     public static final HashSet<String> studentIds = new HashSet<>();
     public static final HashSet<Integer> tokenIds = new HashSet<>();

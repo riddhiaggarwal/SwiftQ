@@ -10,6 +10,7 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import model.Admin;
 import model.Counter;
+import model.Feedback;
 import model.Notification;
 import model.PriorityRequest;
 import model.Service;
@@ -32,6 +33,7 @@ public class PersistenceService {
         ArrayList<Token> tokens;
         ArrayList<PriorityRequest> priorityRequests;
         ArrayList<Notification> notifications;
+        ArrayList<Feedback> feedbacks;
         int tokenCounter;
         int priorityRequestCounter;
         int notificationCounter;
@@ -47,6 +49,7 @@ public class PersistenceService {
         data.tokens = new ArrayList<>(DataStore.tokenHistory);
         data.priorityRequests = new ArrayList<>(DataStore.priorityRequests);
         data.notifications = new ArrayList<>(DataStore.notifications);
+        data.feedbacks = new ArrayList<>(DataStore.feedbacks);
         data.tokenCounter = DataStore.tokenCounter;
         data.priorityRequestCounter = DataStore.priorityRequestCounter;
         data.notificationCounter = DataStore.notificationCounter;
@@ -91,6 +94,11 @@ public class PersistenceService {
 
             if (data.notifications != null) {
                 DataStore.notifications.addAll(data.notifications);
+            }
+
+            // Null check keeps older saved .ser files compatible.
+            if (data.feedbacks != null) {
+                DataStore.feedbacks.addAll(data.feedbacks);
             }
 
             DataStore.tokenCounter = data.tokenCounter;

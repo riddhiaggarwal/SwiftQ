@@ -11,6 +11,7 @@ import javax.swing.JOptionPane;
 import javax.swing.JPasswordField;
 import model.Admin;
 import model.Counter;
+import model.Feedback;
 import model.Notification;
 import model.PriorityRequest;
 import model.Service;
@@ -21,6 +22,7 @@ import service.AuthenticationService;
 import service.ConcurrencyDemo;
 import service.DataStore;
 import service.NotificationService;
+import service.FeedbackService;
 import service.PriorityRequestService;
 import service.ProofUploadService;
 import service.QueueService;
@@ -35,6 +37,7 @@ public class Main {
     private static final PriorityRequestService priorityRequests = new PriorityRequestService();
     private static final ProofUploadService proofUploads = new ProofUploadService();
     private static final NotificationService notifications = new NotificationService();
+    private static final FeedbackService feedbackService = new FeedbackService();
 
     public static void main(String[] args) {
         System.out.println("==============================================");
@@ -173,7 +176,7 @@ public class Main {
                     + "\n5. View token history\n6. Rejoin a skipped token\n7. View counters"
                     + "\n8. Request priority for a token\n9. Live queue status board"
                     + "\n10. Notifications (" + notifications.getUnreadCount(student.getId())
-                    + " unread)\n11. Logout");
+                    + " unread)\n11. Feedback and ratings\n12. Logout");
 
             switch (number("Enter choice: ")) {
                 case 1 -> showServices();
@@ -186,12 +189,93 @@ public class Main {
                 case 8 -> requestPriority(student);
                 case 9 -> liveQueueBoard();
                 case 10 -> showNotifications(student.getId());
-                case 11 -> {
+                case 11 -> feedbackMenu(student);
+                case 12 -> {
                     return;
                 }
                 default -> System.out.println("Invalid choice.");
             }
         }
+    }
+
+    private static void feedbackMenu(Student student) {
+        while (true) {
+            System.out.println("\n--- FEEDBACK AND RATINGS ---");
+            System.out.println("1. Submit feedback for a completed token\n2. View my feedback\n3. Back");
+            switch (number("Enter choice: ")) {
+                case 1 -> submitStudentFeedback(student);
+                case 2 -> showStudentFeedback(student);
+                case 3 -> { return; }
+                default -> System.out.println("Invalid choice.");
+            }
+        }
+    }
+
+    private static void submitStudentFeedback(Student student) {
+        System.out.println("\nYour completed tokens:");
+        boolean found = false;
+        for (Token token : queues.getStudentTokens(student.getId())) {
+            if (token.getStatus().equals("Completed") && !feedbackService.hasFeedback(token.getTokenId())) {
+                showToken(token);
+                found = true;
+            }
+        }
+        if (!found) {
+            System.out.println("No completed tokens are waiting for feedback. You can rate each completed token only once.");
+            return;
+        }
+
+        int tokenId = number("Enter token ID to review: ");
+        Token selected = DataStore.tokenMap.get(tokenId);
+        if (selected == null || !selected.getStudentId().equalsIgnoreCase(student.getId())
+                || !selected.getStatus().equals("Completed") || feedbackService.hasFeedback(tokenId)) {
+            System.out.println("Invalid token. Feedback is allowed only once for your completed tokens.");
+            return;
+        }
+
+        int rating = number("Rate the service (1 to 5): ");
+        if (rating < 1 || rating > 5) {
+            System.out.println("Rating must be between 1 and 5.");
+            return;
+        }
+        String comment = ask("Comment (press Enter to skip): ");
+        if (feedbackService.submitFeedback(student.getId(), tokenId, rating, comment)) {
+            System.out.println("Thank you! Your feedback has been submitted.");
+        } else {
+            System.out.println("Feedback could not be submitted.");
+        }
+    }
+
+    private static void showStudentFeedback(Student student) {
+        List<Feedback> records = feedbackService.getStudentFeedback(student.getId());
+        if (records.isEmpty()) {
+            System.out.println("You have not submitted any feedback yet.");
+            return;
+        }
+        for (Feedback feedback : records) {
+            Service service = DataStore.findService(feedback.getServiceId());
+            String serviceName = service == null ? "Unknown service" : service.getServiceName();
+            System.out.println("Token T" + feedback.getTokenId() + " | " + serviceName
+                    + " | Rating: " + feedback.getRating() + "/5 | " + feedback.getComment()
+                    + " | " + feedback.getSubmittedAt().toLocalDate());
+        }
+    }
+
+    private static void showAllFeedback() {
+        List<Feedback> records = feedbackService.getAllFeedback();
+        if (records.isEmpty()) {
+            System.out.println("No feedback has been submitted yet.");
+            return;
+        }
+        System.out.println("\n--- ALL STUDENT FEEDBACK ---");
+        for (Feedback feedback : records) {
+            Service service = DataStore.findService(feedback.getServiceId());
+            String serviceName = service == null ? "Unknown service" : service.getServiceName();
+            System.out.println("Token T" + feedback.getTokenId() + " | Student: " + feedback.getStudentId()
+                    + " | " + serviceName + " | Rating: " + feedback.getRating() + "/5"
+                    + " | Comment: " + feedback.getComment());
+        }
+        System.out.printf("Average rating: %.2f/5%n", feedbackService.getAverageRating());
     }
 
     private static void generateStudentToken(Student student) {
@@ -590,7 +674,8 @@ public class Main {
                     + "\n4. View counters\n5. Activate/deactivate counter"
                     + "\n6. View students\n7. View all tokens\n8. Queue statistics"
                     + "\n9. Add staff account\n10. View staff accounts"
-                    + "\n11. Run simple multithreading demo\n12. Change admin password\n13. Logout");
+                    + "\n11. Run simple multithreading demo\n12. Change admin password"
+                    + "\n13. View student feedback\n14. Logout");
 
             switch (number("Enter choice: ")) {
                 case 1 -> showServices();
@@ -605,7 +690,8 @@ public class Main {
                 case 10 -> showStaffAccounts();
                 case 11 -> ConcurrencyDemo.run();
                 case 12 -> changeAdminPassword(admin);
-                case 13 -> {
+                case 13 -> showAllFeedback();
+                case 14 -> {
                     return;
                 }
                 default -> System.out.println("Invalid choice.");
