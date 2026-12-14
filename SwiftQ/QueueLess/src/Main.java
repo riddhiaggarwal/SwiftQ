@@ -1,7 +1,14 @@
+import java.awt.GraphicsEnvironment;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.io.Console;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.PriorityQueue;
 import java.util.Scanner;
+import javax.swing.JDialog;
+import javax.swing.JOptionPane;
+import javax.swing.JPasswordField;
 import model.Admin;
 import model.Counter;
 import model.Notification;
@@ -72,12 +79,46 @@ public class Main {
         return sc.nextLine().trim();
     }
 
+    private static String askPassword(String prompt) {
+        if (!GraphicsEnvironment.isHeadless()) {
+            System.out.println(prompt + "(enter in popup window)");
+            JPasswordField field = new JPasswordField(20);
+            JOptionPane pane = new JOptionPane(field, JOptionPane.PLAIN_MESSAGE, JOptionPane.OK_CANCEL_OPTION);
+            JDialog dialog = pane.createDialog(prompt.replace(":", "").trim());
+            dialog.setAlwaysOnTop(true);
+            field.addActionListener(e -> {
+                pane.setValue(JOptionPane.OK_OPTION);
+                dialog.dispose();
+            });
+            dialog.addWindowFocusListener(new WindowAdapter() {
+                @Override
+                public void windowGainedFocus(WindowEvent e) {
+                    field.requestFocusInWindow();
+                }
+            });
+            dialog.setVisible(true);
+            dialog.dispose();
+            Object value = pane.getValue();
+            if (value instanceof Integer choice && choice == JOptionPane.OK_OPTION) {
+                return new String(field.getPassword()).trim();
+            }
+            return "";
+        }
+
+        Console console = System.console();
+        if (console != null) {
+            char[] password = console.readPassword("%s", prompt);
+            return password == null ? "" : new String(password).trim();
+        }
+        return ask(prompt);
+    }
+
     private static void registerStudent() {
         System.out.println("\n--- STUDENT REGISTRATION ---");
 
         String id = ask("Student ID: ");
         String name = ask("Name: ");
-        String password = ask("Create password: ");
+        String password = askPassword("Create password: ");
         String department = ask("Department: ");
 
         if (id.isBlank() || name.isBlank() || password.isBlank() || department.isBlank()) {
@@ -97,7 +138,7 @@ public class Main {
     private static void studentLogin() {
         try {
             String id = ask("Student ID: ");
-            String password = ask("Password: ");
+            String password = askPassword("Password: ");
             studentMenu(auth.studentLogin(id, password));
         } catch (InvalidLoginException e) {
             System.out.println("ERROR: " + e.getMessage());
@@ -107,7 +148,7 @@ public class Main {
     private static void staffLogin() {
         try {
             String id = ask("Staff ID: ");
-            String password = ask("Password: ");
+            String password = askPassword("Password: ");
             staffMenu(auth.staffLogin(id, password));
         } catch (InvalidLoginException e) {
             System.out.println("ERROR: " + e.getMessage());
@@ -117,7 +158,7 @@ public class Main {
     private static void adminLogin() {
         try {
             String id = ask("Admin username: ");
-            String password = ask("Password: ");
+            String password = askPassword("Password: ");
             adminMenu(auth.adminLogin(id, password));
         } catch (InvalidLoginException e) {
             System.out.println("ERROR: " + e.getMessage());
@@ -606,7 +647,7 @@ public class Main {
     }
 
     private static void changeAdminPassword(Admin admin) {
-        String password = ask("New admin password (minimum 4 characters): ");
+        String password = askPassword("New admin password (minimum 4 characters): ");
 
         if (password.length() < 4) {
             System.out.println("Password too short.");
@@ -620,7 +661,7 @@ public class Main {
 
     private static void addStaff() {
         String name = ask("Staff name: ");
-        String password = ask("Temporary password: ");
+        String password = askPassword("Temporary password: ");
         showServices();
         int serviceId = number("Service ID for new counter: ");
 
