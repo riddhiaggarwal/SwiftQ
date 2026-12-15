@@ -1,3 +1,4 @@
+// notifications option
 package model;
 
 import java.io.Serializable;
@@ -5,7 +6,6 @@ import java.time.LocalDateTime;
 
 public class Notification implements Serializable {
     private static final long serialVersionUID = 1L;
-
     private final int notificationId;
     private final String userId;
     private final String message;
