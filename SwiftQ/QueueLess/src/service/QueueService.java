@@ -16,7 +16,9 @@ public class QueueService {
     public synchronized Token generateToken(String studentId, int serviceId) {
         PriorityQueue<Token> queue = DataStore.serviceQueues.get(serviceId);
 
-        if (queue == null || DataStore.findService(serviceId) == null) {
+        if (queue == null
+                || DataStore.findService(serviceId) == null
+                || !DataStore.hasActiveCounter(serviceId)) {
             return null;
         }
 

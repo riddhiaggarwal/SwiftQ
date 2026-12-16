@@ -287,6 +287,11 @@ public class Main {
             return;
         }
 
+        if (!DataStore.hasActiveCounter(serviceId)) {
+            System.out.println("Service is currently unavailable because no counter is active.");
+            return;
+        }
+
         Token token = queues.generateToken(student.getId(), serviceId);
         if (token == null) {
             System.out.println("Could not generate token. You may already have an active token for this service.");

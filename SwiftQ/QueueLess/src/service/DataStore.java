@@ -110,6 +110,15 @@ public class DataStore {
         return null;
     }
 
+    public static boolean hasActiveCounter(int serviceId) {
+        for (Counter counter : counters) {
+            if (counter.getServiceId() == serviceId && counter.isActive()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static void save() {
         PersistenceService.save();
     }
